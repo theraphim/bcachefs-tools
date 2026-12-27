@@ -20,8 +20,7 @@ endif
 export BCACHEFS_VERSION:=$(VERSION)
 
 # What DKMS registers the module as, and names its tree by: VERSION, unless a
-# package needs each of its builds distinct - an rpm upgrade removes the old
-# package's DKMS version after the new one's is built, so two can't share one.
+# package needs each of its builds distinct - rpm's releases of one VERSION.
 DKMS_VERSION?=$(VERSION)
 
 PREFIX?=/usr/local

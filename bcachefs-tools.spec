@@ -7,11 +7,15 @@
 
 # What DKMS registers the module as, and names its /usr/src tree by - the
 # Makefile's DKMS_VERSION: %{version}-%{release}, so each package build is
-# its own. An upgrade runs the old package's %preun after the new one's
-# %post, so two builds can't share one. Not what the tools and the module
-# report: that's the Makefile's VERSION, as for every other package.
+# its own. Not what the tools and the module report: that's VERSION, below.
 # Snapshot versions contain '^', which dkms and paths are better off without.
 %define kmodver %(echo '%{version}-%{release}' | tr '^' '_')
+
+# What the tools and the module report, and the prebuilt module is looked up
+# by: the `git describe` form scripts/rpm-version made %{version} from. The
+# source tarball has no git, so the Makefile would take Cargo.toml's, the same
+# for every snapshot.
+%define fullver %(v=$(echo '%{version}' | sed 's/\\^\\([0-9]*\\)\\.g/-\\1-g/'); case '%{release}' in (*.dirty*) v=$v-dirty ;; esac; echo "$v")
 
 # SUSE Linux does not define the dist tag, so we must define it manually
 %if "%{_vendor}" == "suse"
@@ -26,7 +30,7 @@
 # Disable LTO for now until more testing can be done.
 %global _lto_cflags %{nil}
 
-%define make_opts DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
+%define make_opts VERSION="%{fullver}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
 
 %global MSRV 1.89
 %global MINIMAL_KERNEL_VERSION_FOR_TOOLS 6.11.3
@@ -191,27 +195,27 @@ This package is an implementation of bcachefs built using DKMS to offer the kern
 module to mount, create, check, modify and correct any inconsistencies in the bcachefs
 filesystem.
 
-# On an upgrade too: this build's kmodver is its own, and the new package's
-# module, built by its %post, isn't touched
+# On upgrade and reinstall too: the new package's %posttrans runs after this
 %preun -n %{dkmsname}
 if [ "$(dkms status -m %{kmodname} -v %{kmodver})" ]; then
    dkms remove -m %{kmodname} -v %{kmodver} --all || :
 fi
 
-%post -n %{dkmsname}
-if [ "$1" -ge "1" ]; then
+# Not %post: that runs before the old package's %preun, which on a reinstall
+# removes the module just built, and DKMS refuses to install over a module it
+# can't tell is older.
+%posttrans -n %{dkmsname}
 %if "%{_vendor}" == "suse"
-   if [ -f %{_libexecdir}/dkms/common.postinst ]; then
-      %{_libexecdir}/dkms/common.postinst %{kmodname} %{kmodver}
-      exit $?
-   fi
-%else
-   if [ -f /usr/lib/dkms/common.postinst ]; then
-      /usr/lib/dkms/common.postinst %{kmodname} %{kmodver}
-      exit $?
-   fi
-%endif
+if [ -f %{_libexecdir}/dkms/common.postinst ]; then
+   %{_libexecdir}/dkms/common.postinst %{kmodname} %{kmodver}
+   exit $?
 fi
+%else
+if [ -f /usr/lib/dkms/common.postinst ]; then
+   /usr/lib/dkms/common.postinst %{kmodname} %{kmodver}
+   exit $?
+fi
+%endif
 
 %files -n %{dkmsname}
 %license COPYING
